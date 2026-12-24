@@ -2,6 +2,8 @@
 
 Predicts which telecom customers are about to leave, and covers the whole path: training, experiment tracking, model registry, prediction API and drift check.
 
+**[Try the model in your browser](https://aalezz.github.io/demos/churn/)**
+
 ## Results
 
 7,043 customers from the [Telco Customer Churn](https://www.kaggle.com/datasets/blastchar/telco-customer-churn) data. The test set is 1,409 customers used only once, after the model was chosen.
@@ -40,7 +42,9 @@ python -m churn.monitor new_customers.csv   # drift check
 - **API** (`churn/serve.py`) loads the champion and rejects values the model has never seen.
 - **Monitoring** (`churn/monitor.py`) compares new customers with the training data, column by column, and exits with an error when one has shifted. It can run on a schedule.
 
-Tests check the data handling, the drift check, and that the API gives the same score as reported here. CI retrains the model on every pull request.
+- **Demo** (`demo/`) is a static page that runs the exported model in the browser. `python -m churn.export_demo` updates it after training.
+
+Tests check the data handling, the drift check, that the API gives the same score as reported here, and that the demo page gives the same scores as the API's model. CI retrains the model on every pull request.
 
 ## Limits
 

@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101512">
+<title>Customer churn prediction | Alezz Aldumaini</title>
+<meta name="description" content="Change a customer's details and see the risk of them leaving, from a model tested on 1,409 customers it had not seen.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Customer churn prediction">
+<meta property="og:description" content="Change a customer's details and see the risk of them leaving, from a model tested on 1,409 customers it had not seen.">
+<meta property="og:url" content="https://aalezz.github.io/demos/churn/">
+<link rel="canonical" href="https://aalezz.github.io/demos/churn/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23101512'/%3E%3Ctext x='6' y='23' font-family='monospace' font-size='20' fill='%23c6f47b'%3EA.%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<style>
+.score{font-size:clamp(64px,8vw,96px);line-height:1;letter-spacing:-.075em;font-weight:700;margin:6px 0 14px}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--amber);transition:width .25s}
+.changes{list-style:none;margin:0;padding:0}
+.changes li{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+.changes b{color:var(--mint);white-space:nowrap}
+.result{position:sticky;top:18px}
+output{color:var(--text);font-weight:700}
+@media(max-width:900px){.result{position:static;order:-1}}
+</style>
+</head>
+<body>
+<header class="top"><nav class="nav wrap" aria-label="Main navigation"><a class="brand" href="https://aalezz.github.io/"><span class="mark">A.</span> Alezz Aldumaini</a><a class="pill" href="https://github.com/Aalezz/mlops-Customer-Churn-Prediction">View the code ↗</a></nav></header>
+<main class="wrap">
+<div class="head"><div class="eyebrow">Live demo / Machine learning</div><h1>Which customers will&nbsp;leave?</h1><p>Change a telecom customer's details and the model recalculates their risk. It runs in your browser, so nothing you enter is sent anywhere.</p></div>
+<div class="grid">
+<form class="panel" id="form">
+<h2>Customer</h2>
+<div class="choices" id="samples"></div>
+<fieldset><legend>Contract</legend><div class="fields">
+<label>Months with the company: <output id="tenureValue"></output><input type="range" name="tenure" min="0" max="72"></label>
+<label>Monthly charge: $<output id="chargeValue"></output><input type="range" name="MonthlyCharges" min="18" max="119" step="0.5"></label>
+<label>Contract<select name="Contract"></select></label>
+<label>Payment method<select name="PaymentMethod"></select></label>
+<label class="check"><input type="checkbox" name="PaperlessBilling"> Paperless billing</label>
+</div></fieldset>
+<fieldset><legend>Services</legend><div class="fields">
+<label>Internet<select name="InternetService"></select></label>
+<div><label class="check"><input type="checkbox" name="PhoneService"> Phone</label>
+<label class="check"><input type="checkbox" name="MultipleLines"> Multiple lines</label></div>
+<div><label class="check"><input type="checkbox" name="OnlineSecurity"> Online security</label>
+<label class="check"><input type="checkbox" name="OnlineBackup"> Online backup</label></div>
+<div><label class="check"><input type="checkbox" name="DeviceProtection"> Device protection</label>
+<label class="check"><input type="checkbox" name="TechSupport"> Tech support</label></div>
+<div><label class="check"><input type="checkbox" name="StreamingTV"> Streaming TV</label>
+<label class="check"><input type="checkbox" name="StreamingMovies"> Streaming movies</label></div>
+</div></fieldset>
+<fieldset><legend>Household</legend><div class="fields">
+<label>Gender<select name="gender"></select></label>
+<div><label class="check"><input type="checkbox" name="SeniorCitizen"> 65 or older</label>
+<label class="check"><input type="checkbox" name="Partner"> Has a partner</label>
+<label class="check"><input type="checkbox" name="Dependents"> Has dependents</label></div>
+</div></fieldset>
+</form>
+<section class="panel result" aria-labelledby="riskTitle">
+<h2 id="riskTitle">Risk of leaving</h2>
+<div aria-live="polite"><div class="score" id="score">…</div>
+<div class="bar"><i id="bar"></i></div>
+<p id="rank"></p></div>
+<h2>One change that lowers the score</h2>
+<ul class="changes" id="changes"></ul>
+<p class="muted small">These show how the model reacts. They don't prove that the change would keep the customer.</p>
+</section>
+</div>
+<section class="panel">
+<h2>How good is it?</h2>
+<div class="stats">
+<div><b>0.847</b><span>ROC AUC on 1,409 customers the model had not seen</span></div>
+<div><b>68%</b><span>of the riskiest 20% really left, against 27% of all customers</span></div>
+<div><b>51%</b><span>of everyone who left was in that 20%</span></div>
+</div>
+<p class="muted small">Gradient boosting, trained on 5,634 customers from the public Telco Customer Churn data. The page takes total charges as months × monthly charge. The project also has experiment tracking, a model registry, a prediction API and a drift check: <a href="https://github.com/Aalezz/mlops-Customer-Churn-Prediction">see the code</a>.</p>
+</section>
+</main>
+<footer class="footer wrap"><span>Alezz Aldumaini · AI Engineer</span><a href="https://aalezz.github.io/#work">More projects</a></footer>
+<script type="module">
+import { predict, rank } from './model.js';
+
+const ADDONS = ['OnlineSecurity', 'OnlineBackup', 'DeviceProtection', 'TechSupport', 'StreamingTV', 'StreamingMovies'];
+const CHECKS = ['PaperlessBilling', 'PhoneService', 'MultipleLines', ...ADDONS, 'Partner', 'Dependents'];
+const NEW_CUSTOMER = {
+  tenure: 2, MonthlyCharges: 85, Contract: 'Month-to-month', PaymentMethod: 'Electronic check', InternetService: 'Fiber optic',
+  gender: 'Female', PaperlessBilling: true, PhoneService: true, StreamingTV: true,
+};
+const SAMPLES = {
+  'New, monthly contract': NEW_CUSTOMER,
+  'Two years, monthly contract': {
+    ...NEW_CUSTOMER, tenure: 24, MonthlyCharges: 70, InternetService: 'DSL', PaymentMethod: 'Mailed check',
+    OnlineSecurity: true, OnlineBackup: true, MultipleLines: true, StreamingMovies: true,
+  },
+  'Five years, two-year contract': {
+    tenure: 60, MonthlyCharges: 80, Contract: 'Two year', PaymentMethod: 'Credit card (automatic)', InternetService: 'DSL', gender: 'Male',
+    ...Object.fromEntries(CHECKS.map((name) => [name, true])),
+  },
+};
+const $ = (id) => document.getElementById(id);
+const field = $('form').elements;
+const percent = (p) => `${Math.round(p * 100)}%`;
+
+function read() {
+  const customer = { tenure: +field.tenure.value, MonthlyCharges: +field.MonthlyCharges.value };
+  customer.TotalCharges = customer.tenure * customer.MonthlyCharges;
+  for (const name of ['Contract', 'PaymentMethod', 'InternetService', 'gender']) customer[name] = field[name].value;
+  for (const name of CHECKS) customer[name] = field[name].checked ? 'Yes' : 'No';
+  customer.SeniorCitizen = field.SeniorCitizen.checked ? 1 : 0;
+  if (customer.PhoneService === 'No') customer.MultipleLines = 'No phone service';
+  if (customer.InternetService === 'No') for (const name of ADDONS) customer[name] = 'No internet service';
+  return customer;
+}
+
+function changes(customer) {
+  const options = [
+    ['One-year contract', { Contract: 'One year' }],
+    ['Two-year contract', { Contract: 'Two year' }],
+    ['Automatic card payment', { PaymentMethod: 'Credit card (automatic)' }],
+    ['Add online security', { OnlineSecurity: 'Yes' }],
+    ['Add tech support', { TechSupport: 'Yes' }],
+  ];
+  if (customer.Contract === 'Two year') options.splice(0, 2);
+  if (customer.InternetService === 'No') options.splice(-2);
+  return options.filter(([, change]) => Object.entries(change).some(([name, value]) => customer[name] !== value))
+    .map(([label, change]) => [label, predict(model, { ...customer, ...change })])
+    .sort((a, b) => a[1] - b[1]);
+}
+
+function render() {
+  field.MultipleLines.disabled = !field.PhoneService.checked;
+  for (const name of ADDONS) field[name].disabled = field.InternetService.value === 'No';
+  $('tenureValue').textContent = field.tenure.value;
+  $('chargeValue').textContent = (+field.MonthlyCharges.value).toFixed(2);
+  const customer = read();
+  const risk = predict(model, customer);
+  const place = rank(model, risk);
+  $('score').textContent = percent(risk);
+  $('bar').style.width = percent(risk);
+  $('rank').textContent = place ? `Higher than ${place}% of the 1,409 test customers.` : 'Among the lowest of the 1,409 test customers.';
+  const better = changes(customer).filter(([, p]) => Math.round(p * 100) < Math.round(risk * 100));
+  $('changes').replaceChildren(...(better.length ? better : [['None of the changes tried lowers it', null]]).map(([label, p]) => {
+    const item = document.createElement('li');
+    item.append(label);
+    if (p !== null) item.append(Object.assign(document.createElement('b'), { textContent: `${percent(risk)} → ${percent(p)}` }));
+    return item;
+  }));
+}
+
+function fill(customer) {
+  for (const input of field) {
+    if (input.type === 'checkbox') input.checked = Boolean(customer[input.name]);
+    else if (input.name) input.value = customer[input.name];
+  }
+}
+
+let model;
+try {
+  const response = await fetch('model.json');
+  if (!response.ok) throw new Error(response.status);
+  model = await response.json();
+  for (const { name, values } of model.categorical) {
+    if (field[name].tagName === 'SELECT') field[name].append(...values.map((value) => new Option(value === 'No' ? 'None' : value, value)));
+  }
+  const buttons = Object.entries(SAMPLES).map(([label, customer]) => {
+    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: label });
+    button.addEventListener('click', () => {
+      fill(customer);
+      buttons.forEach((b) => b.setAttribute('aria-pressed', b === button));
+      render();
+    });
+    return button;
+  });
+  $('samples').append(...buttons);
+  $('form').addEventListener('input', () => {
+    buttons.forEach((b) => b.setAttribute('aria-pressed', false));
+    render();
+  });
+  buttons[0].click();
+} catch (error) {
+  console.error(error);
+  $('score').textContent = '–';
+  $('rank').textContent = 'The model could not be loaded. Please reload the page.';
+}
+</script>
+</body>
+</html>

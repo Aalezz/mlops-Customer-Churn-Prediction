@@ -1,12 +1,16 @@
 import json
+import shutil
+import subprocess
 
+import mlflow
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
 from churn.data import CATEGORICAL, NUMERIC, PATH, load, split
+from churn.export_demo import export
 from churn.monitor import THRESHOLD, drift
-from churn.train import RESULTS, ROOT
+from churn.train import CHAMPION, MODEL_NAME, RESULTS, ROOT
 
 
 def test_blank_total_charges_are_customers_not_billed_yet():
@@ -61,3 +65,20 @@ def test_api_rejects_unknown_values(client):
     assert client.post("/predict", json=[customer]).status_code == 200
     assert client.post("/predict", json=[{**customer, "Contract": "Weekly"}]).status_code == 422
     assert client.post("/predict", json=[]).json()["churn_probability"] == []
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
+def test_demo_page_gives_the_same_scores(client, tmp_path):
+    model = mlflow.sklearn.load_model(f"models:/{MODEL_NAME}@{CHAMPION}")
+    _, customers, _, _ = split()
+    (tmp_path / "model.json").write_text(json.dumps(export(model)))
+    (tmp_path / "customers.json").write_text(customers.to_json(orient="records"))
+    script = f"""
+        import {{ readFileSync }} from 'node:fs';
+        import {{ predict }} from '{(ROOT / "demo" / "model.js").as_uri()}';
+        const read = (name) => JSON.parse(readFileSync(name));
+        const model = read('model.json');
+        console.log(JSON.stringify(read('customers.json').map((customer) => predict(model, customer))));
+    """
+    output = subprocess.run(["node", "--input-type=module", "-e", script], cwd=tmp_path, check=True, capture_output=True)
+    assert json.loads(output.stdout) == pytest.approx(model.predict_proba(customers)[:, 1].tolist(), abs=1e-4)
