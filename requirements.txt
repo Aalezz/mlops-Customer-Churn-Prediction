@@ -1,7 +1,5 @@
-mlflow
-scikit-learn
-pandas
-numpy
-kaggle
-xgboost
-hyperopt
+fastapi>=0.168
+mlflow>=3.10
+pandas>=2.2
+scikit-learn>=1.7
+uvicorn>=0.58
