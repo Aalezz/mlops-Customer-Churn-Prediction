@@ -1,124 +1,52 @@
-# Customer Churn Prediction with MLflow Lifecycle Management
+# Customer Churn Prediction with MLflow
 
-<div align="center">
-  
-![MLflow](https://img.shields.io/badge/MLflow-0194E2?style=for-the-badge&logo=mlflow&logoColor=white)
-![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?style=for-the-badge&logo=scikit-learn&logoColor=white)
-![XGBoost](https://img.shields.io/badge/XGBoost-006400?style=for-the-badge&logo=xgboost&logoColor=white)
+Predicts which telecom customers are about to leave, and covers the whole path: training, experiment tracking, model registry, prediction API and drift check.
 
-</div>
+## Results
 
-## 📋 Table of Contents
+7,043 customers from the [Telco Customer Churn](https://www.kaggle.com/datasets/blastchar/telco-customer-churn) data. The test set is 1,409 customers used only once, after the model was chosen.
 
-- [Project Overview](#-project-overview)  
-- [Dataset](#-dataset)  
-- [Environment Setup](#-environment-setup)  
-- [Data Preprocessing](#-data-preprocessing)  
-- [Model Training](#-model-training)  
-- [Hyperparameter Tuning](#-hyperparameter-tuning)  
-- [Model Registration and Deployment](#-model-registration-and-deployment)  
-- [Model Serving and API Testing](#-model-serving-and-api-testing)  
-- [Model Monitoring](#-model-monitoring)  
-- [References](#-references)  
+| Model | ROC AUC, 5-fold cross-validation |
+|---|---|
+| Logistic regression | 0.846 |
+| Random forest | 0.848 |
+| **Gradient boosting (chosen)** | **0.848** |
 
-## 🔍 Project Overview
+| Chosen model on the test set | |
+|---|---|
+| ROC AUC | **0.847** |
+| Average precision | 0.661 (0.265 for random guessing) |
+| Churners found by contacting the riskiest 20% | **51%** |
+| Contacted customers who would have left | 68% |
 
-This project builds and manages customer churn prediction models using various machine learning algorithms including Logistic Regression, Random Forest, XGBoost, and SVM. MLflow is used to log experiments, register models, and serve predictions. Hyperopt automates hyperparameter tuning, improving model accuracy. A monitoring framework tracks the production model's health over time.
+The three models are nearly equal. Logistic regression would be a reasonable choice if you need to explain each prediction.
 
-## 📊 Dataset
+## Run it
 
-- **Source**: [Telco Customer Churn Dataset on Kaggle](https://www.kaggle.com/datasets/blastchar/telco-customer-churn)  
-- **Description**: Contains customer demographics, account information, and service usage metrics for churn prediction.
-
-## 🛠️ Environment Setup
-
-- Python 3.10.x  
-- Virtual environment created using `venv`  
-- Key libraries: pandas, scikit-learn, xgboost, mlflow, hyperopt, requests  
-- MLflow tracking URI set to local folder:  
-  ```python
-  mlflow.set_tracking_uri("file:///D:/AALEZZ MLOPS - Copy/mlflow-churn-project-main/mlruns")
-  ```
-- MLflow UI accessible at http://localhost:5000
-
-## 🧹 Data Preprocessing
-
-- Dropped irrelevant columns like customerID
-- Converted categorical variables to numeric format using one-hot and label encoding
-- Ensured dataset has no missing values and all features are numeric
-- Saved the processed dataset for modeling
-
-## 🧠 Model Training
-
-- Trained multiple models: Logistic Regression, Random Forest, XGBoost, and SVM
-- Evaluated using accuracy, F1-score, and ROC AUC
-- Logged all runs, parameters, metrics, and models with MLflow
-- Included model input examples and signatures for reproducibility
-
-Run training:
 ```bash
-python src/train.py
+pip install -r requirements.txt
+python -m churn.train                       # train, track and register
+mlflow ui --backend-store-uri sqlite:///mlflow.db   # compare runs at localhost:5000
+uvicorn churn.serve:app                     # prediction API at localhost:8000/docs
+
+curl -X POST localhost:8000/predict -H 'Content-Type: application/json' -d @example.json
+python -m churn.monitor new_customers.csv   # drift check
 ```
 
-## ⚙️ Hyperparameter Tuning
+## How it works
 
-- Used Hyperopt for automated tuning of Random Forest hyperparameters
-- Each trial logged as a nested MLflow run
-- Identified best hyperparameters improving ROC AUC
-- Streamlined model optimization process
+- **Training** (`churn/train.py`) tunes each model by cross-validation on the training part only. All preprocessing is inside the saved model, so training and serving cannot differ.
+- **Registry.** A new version gets the `champion` alias only if it scores higher than the current champion on the test set.
+- **API** (`churn/serve.py`) loads the champion and rejects values the model has never seen.
+- **Monitoring** (`churn/monitor.py`) compares new customers with the training data, column by column, and exits with an error when one has shifted. It can run on a schedule.
 
-Run tuning:
-```bash
-python src/tune.py
-```
+Tests check the data handling, the drift check, and that the API gives the same score as reported here. CI retrains the model on every pull request.
 
-## 📦 Model Registration and Deployment
+## Limits
 
-- Registered the best model version in MLflow Model Registry as `Customer_Churn_BestModel`
-- Promoted the best version to Production stage
-- Enabled version control and stage transitions
+- The data is a public sample with no dates, so the test does not show how the model would do on future customers.
+- Comparing many new versions on the same test set slowly makes its score too optimistic. With real data, use a fresh test period each time.
 
-Register and promote:
-```bash
-python register_and_promote.py
-```
+## Author
 
-Serve the production model:
-```bash
-mlflow models serve -m "models:/Customer_Churn_BestModel/Production" -p 1234 --no-conda
-```
-
-## 🌐 Model Serving and API Testing
-
-- Served model locally on port 1234 with MLflow
-- Tested REST API using a JSON payload (`payload.json`) and Python script (`test-api.py`)
-- Confirmed predictions via API response
-
-Test API:
-```bash
-python test-api.py
-```
-
-## 📈 Model Monitoring
-
-- Periodically evaluated production model on validation data
-- Logged monitoring metrics in MLflow under a dedicated experiment
-- Enabled tracking of model performance and early detection of drift
-
-Run monitoring:
-```bash
-python src/monitor.py
-```
-
-## 📚 References
-
-- Blastchar, "Telco Customer Churn," Kaggle, 2018.
-  https://www.kaggle.com/datasets/blastchar/telco-customer-churn
-
-- Aalezz, "MLflow Churn Project," GitHub Repository, 2025.
-  https://github.com/Aalezz/mlflow-churn-project
-
-- MLflow Documentation: https://mlflow.org/docs/latest/index.html
-
-- Hyperopt Documentation: http://hyperopt.github.io/hyperopt/
+Alezz Aldumaini · [Portfolio](https://aalezz.github.io)
