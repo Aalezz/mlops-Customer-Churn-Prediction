@@ -1,0 +1,18 @@
+{
+  "customers": 7043,
+  "test_customers": 1409,
+  "test_churn_rate": 0.2654,
+  "cross_validated_roc_auc": {
+    "logistic_regression": 0.846,
+    "random_forest": 0.8479,
+    "gradient_boosting": 0.8481
+  },
+  "chosen": "gradient_boosting",
+  "test": {
+    "roc_auc": 0.8474,
+    "average_precision": 0.6613,
+    "brier": 0.1352,
+    "precision_top20": 0.6833,
+    "recall_top20": 0.5134
+  }
+}
