@@ -12,6 +12,8 @@
     "roc_auc": 0.8474,
     "average_precision": 0.6613,
     "brier": 0.1352,
+    "expected_churners": 374.8893,
+    "actual_churners": 374.0,
     "precision_top20": 0.6833,
     "recall_top20": 0.5134
   }

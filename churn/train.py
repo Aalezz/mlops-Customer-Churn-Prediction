@@ -59,6 +59,8 @@ def evaluate(model, features, target) -> dict[str, float]:
         "roc_auc": roc_auc_score(target, probability),
         "average_precision": average_precision_score(target, probability),
         "brier": brier_score_loss(target, probability),
+        "expected_churners": probability.sum(),
+        "actual_churners": target.sum(),
         "precision_top20": precision_score(target, flagged),
         "recall_top20": recall_score(target, flagged),
     }

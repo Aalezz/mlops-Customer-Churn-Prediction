@@ -82,3 +82,29 @@ def test_demo_page_gives_the_same_scores(client, tmp_path):
     """
     output = subprocess.run(["node", "--input-type=module", "-e", script], cwd=tmp_path, check=True, capture_output=True)
     assert json.loads(output.stdout) == pytest.approx(model.predict_proba(customers)[:, 1].tolist(), abs=1e-4)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
+def test_demo_page_checks_uploaded_files():
+    script = f"""
+        import {{ readFileSync }} from 'node:fs';
+        import {{ explain, parseCsv, predict, prepare }} from '{(ROOT / "demo" / "model.js").as_uri()}';
+        const model = JSON.parse(readFileSync('model.json'));
+        const text = readFileSync('sample.csv', 'utf8');
+        const good = prepare(model, parseCsv(text));
+        const bad = prepare(model, parseCsv(text.replace('Month-to-month', 'Weekly')));
+        const semicolons = prepare(model, parseCsv(text.replaceAll(',', ';')));
+        const risky = good.customers.map((c) => [predict(model, c), c]).sort((a, b) => b[0] - a[0])[0][1];
+        console.log(JSON.stringify({{
+          good: good.customers.length, bad: [bad.customers.length, bad.skipped], semicolons: semicolons.customers.length,
+          missing: prepare(model, parseCsv('a,b\\n1,2')).missing.length, quoted: parseCsv('a,b\\n"x, ""y"" z",2'),
+          reason: explain(model, risky)[0].group,
+        }}));
+    """
+    output = subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT / "demo", check=True, capture_output=True)
+    found = json.loads(output.stdout)
+    assert found["good"] == found["semicolons"] == 300
+    assert found["bad"][0] == 299 and found["bad"][1][0]["column"] == "Contract"
+    assert found["missing"] == len(NUMERIC) + len(CATEGORICAL)
+    assert found["quoted"] == [{"a": 'x, "y" z', "b": "2"}]
+    assert found["reason"] == "contract"
